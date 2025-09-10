@@ -1,0 +1,13 @@
+psycopg2-binary
+pandas
+smolagents[litellm,gradio]
+sqlalchemy
+python-dotenv
+beautifulsoup4
+html2markdown
+pgvector
+tiktoken
+openai
+numpy
+ollama
+tqdm
