@@ -67,19 +67,7 @@ python main.py operation=stats
 
 ## Advanced Configuration
 
-```bash
-# Extract relationships with custom workers
-python main.py operation=rem max_workers=20
-
-# Use different model for REM
-python main.py operation=rem rem.model="anthropic/claude-3-haiku"
-
-# Adjust embedding parameters
-python main.py operation=embeddings embedding.max_tokens_per_chunk=500
-
-# Enable debug logging
-python main.py operation=scrape logging.level=DEBUG
-```
+You can overwrite any component in the configuration on the cli. Go nuts.
 
 ### Dashboard
 
