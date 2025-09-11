@@ -1,0 +1,53 @@
+# Operation Configuration
+operation: "scrape"  # Default operation
+pages: 100
+limit: null
+max_workers: null
+sample_text: "This is a test article about John Doe from Bellingcat investigating activities in Ukraine."
+
+# Database Configuration
+database:
+  host: ${oc.env:DB_HOST}
+  port: ${oc.env:DB_PORT}
+  name: ${oc.env:DB_NAME}
+  user: ${oc.env:DB_USER}
+  password: ${oc.env:DB_PASSWORD}
+
+# Embedding Service Configuration
+embedding:
+  model: "nomic-embed-text:latest"
+  tokenizer: "cl100k_base"
+  max_tokens_per_chunk: 1000
+  overlap_tokens: 200
+  vector_dimensions: 768
+
+# Scraping Service Configuration
+scraping:
+  api_url: https://www.bellingcat.com/wp-json/facetwp/v1/refresh
+  base_url: https://www.bellingcat.com
+  payload_template_path: ${oc.env:PAYLOAD_TEMPLATE_PATH}
+  default_pages: 100
+
+# REM Service Configuration
+rem:
+  model: "google/gemini-2.0-flash-001"
+  temperature: 0.1
+  max_tokens: 4000
+  max_workers: 10
+
+# Dashboard Configuration
+dashboard:
+  model: "qwen/qwen3-30b-a3b"
+  server_port: 7861
+  search_limit: 5
+
+# Client Configuration
+clients:
+  openrouter:
+    api_key: ${oc.env:OPENROUTER_API_KEY}
+    base_url: "https://openrouter.ai/api/v1"
+  
+# Logging Configuration
+logging:
+  level: "WARNING"
+  format: "%(asctime)s - %(levelname)s - %(message)s"

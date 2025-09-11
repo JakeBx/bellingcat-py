@@ -1,16 +1,29 @@
+"""
+Dashboard for the Bellingcat Python project using Smolagents.
+"""
 import os
 from dotenv import load_dotenv
-
-load_dotenv()
+import hydra
+from omegaconf import DictConfig
 
 from smolagents import CodeAgent, OpenAIServerModel, tool, GradioUI
-from embeddings import search_similar_content
 
+from config.hydra_config import AppConfig
+from clients.ollama_client import OllamaClient
+from services.embedding_service import EmbeddingService
+from utils.db_utils import DatabaseManager
+from utils.helpers import format_similarity_results
+
+# Load environment variables
+load_dotenv()
+
+
+@tool
 def retrieve(query: str) -> str:
     """
     Retrieves and formats similar content based on the provided query.
 
-    This function performs a similarity search using the 'search_similar_content' function
+    This function performs a similarity search using the embedding service
     to find up to 5 most relevant content pieces matching the input query. It then formats
     the results into a structured string for easy reading and further processing by the agent.
 
@@ -35,7 +48,7 @@ def retrieve(query: str) -> str:
              If no results are found, returns an empty string.
 
     Raises:
-        Any exceptions propagated from 'search_similar_content', such as:
+        Any exceptions propagated from the embedding service, such as:
         - ConnectionError: If unable to connect to the search backend
         - ValueError: If the query format is invalid
         - RuntimeError: If the search service is unavailable
@@ -43,7 +56,7 @@ def retrieve(query: str) -> str:
     Note:
         This function is designed to be used as a tool in smolagents workflows.
         The limit of 5 results is fixed to balance information richness with response length.
-        For debugging, the function relies on any logging within 'search_similar_content'.
+        For debugging, the function relies on any logging within the embedding service.
 
     Example:
         >>> result = retrieve("quantum computing basics")
@@ -56,29 +69,88 @@ def retrieve(query: str) -> str:
         Similarity: 0.87
         Quantum mechanics fundamentals applied to computing...
     """
-    results = search_similar_content(query, limit=5)
-    formatted_results = [
-        f"Source: {url}\nSimilarity: {sim}\n{content}"
-        for url, content, sim in results
-    ]
-    return "\n\n".join(formatted_results)
+    # This will be initialized when the dashboard is configured
+    global embedding_service, dashboard_config
+    
+    try:
+        results = embedding_service.search_similar_content(query, limit=dashboard_config.search_limit)
+        return format_similarity_results(results, limit=dashboard_config.search_limit)
+    except Exception as e:
+        return f"Error retrieving content: {str(e)}"
 
 
-model = OpenAIServerModel(
-    model_id="qwen/qwen3-30b-a3b",
-    api_key=os.getenv("OPENROUTER_API_KEY"),
-    api_base="https://openrouter.ai/api/v1"
-)
+def create_dashboard_services(cfg: AppConfig):
+    """
+    Create the services needed for the dashboard.
+    
+    Args:
+        cfg: Application configuration
+        
+    Returns:
+        Tuple of (embedding_service, db_manager)
+    """
+    # Create database manager
+    db_manager = DatabaseManager(cfg.database)
+    
+    # Create Ollama client for embeddings
+    ollama_client = OllamaClient(cfg.embedding)
+    
+    # Create embedding service
+    embedding_service = EmbeddingService(cfg.embedding, ollama_client, db_manager)
+    
+    return embedding_service, db_manager
 
 
-agent = CodeAgent(
-    tools=[tool(retrieve)],
-    model=model,
-)
-
-
-ui = GradioUI(agent)
+@hydra.main(version_base=None, config_path="config", config_name="config")
+def main(cfg: DictConfig) -> None:
+    """
+    Main entry point for the dashboard using Hydra configuration.
+    
+    Args:
+        cfg: Hydra configuration object
+    """
+    global embedding_service, dashboard_config
+    
+    # Convert DictConfig to structured config
+    app_config = AppConfig(**cfg)
+    dashboard_config = app_config.dashboard
+    
+    # Create services
+    embedding_service, db_manager = create_dashboard_services(app_config)
+    
+    # Initialize database to ensure it's available
+    try:
+        db_manager.init_db()
+        print("Database initialized for dashboard")
+    except Exception as e:
+        print(f"Warning: Could not initialize database: {e}")
+    
+    # Check if embedding service is healthy
+    if not embedding_service.health_check():
+        print("Warning: Embedding service health check failed")
+    
+    # Create the model for the agent
+    model = OpenAIServerModel(
+        model_id=dashboard_config.model,
+        api_key=app_config.clients.openrouter.api_key,
+        api_base=app_config.clients.openrouter.base_url
+    )
+    
+    # Create the agent with the retrieve tool
+    agent = CodeAgent(
+        tools=[retrieve],
+        model=model,
+    )
+    
+    # Create and launch the UI
+    ui = GradioUI(agent)
+    
+    print(f"Launching dashboard on port {dashboard_config.server_port}")
+    print(f"Using model: {dashboard_config.model}")
+    print(f"Search limit: {dashboard_config.search_limit}")
+    
+    ui.launch(share=False, server_port=dashboard_config.server_port)
 
 
 if __name__ == "__main__":
-    ui.launch(share=False, server_port=7861)
+    main()

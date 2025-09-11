@@ -1,3 +1,7 @@
 *.env
 .*/
 __pycache__/
+# Some notes for le vibe code
+ARCHITECTURE.md
+# hydra outputs
+outputs/ 

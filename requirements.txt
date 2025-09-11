@@ -11,3 +11,5 @@ openai
 numpy
 ollama
 tqdm
+hydra-core
+pydantic
