@@ -84,8 +84,14 @@ def configure_logging(log_level: str, log_format: str):
         raise ValueError(f"Invalid log level: {log_level}")
     
     # Configure root logger
-    logging.basicConfig(level=numeric_level, format=log_format)
-    logger.info(f"Log level set to {log_level}")
+    logging.basicConfig(level=numeric_level, format=log_format, force=True)
+    
+    # Ensure all existing loggers inherit the new level
+    logging.getLogger().setLevel(numeric_level)
+    
+    # Only log this message if level allows it
+    if numeric_level <= logging.INFO:
+        logger.info(f"Log level set to {log_level}")
 
 
 def validate_environment():
