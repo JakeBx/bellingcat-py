@@ -1,8 +1,8 @@
 # Bellingcat Python Project
 
-This project scrapes articles from Bellingcat and processes them for analysis.
+This project scrapes articles from Bellingcat and processes them for analysis. It is an example of scaling analysis approaches for longitudinal approaches across a large corpus, data mining and potentially leading to monitoring and alerting approaches.
 
-This project serves is a reference for comparison to the n8n implementation at <<TODO: link>>
+This project serves is a reference for comparison to the n8n implementation at [bellingcat-n8n](!https://gitlab.com/JakeBx/bellingcat-n8n). Detailed comparison of the two projects can be found in that repository, the cliff notes are that n8n is easy and accessible, this project is more readily optimised for higher performance.
 
 ## This project does the following:
 
