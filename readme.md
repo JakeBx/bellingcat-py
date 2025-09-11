@@ -141,6 +141,7 @@ python main.py operation=health
 
 ## TODO (but probably won't)
 
+- Do some viz --> datamap + topic entity graphs perhaps (might just make another project)
 - The arctcle is writting in html not markdown - probably want to fix this...
 - The REM is fragile, will need to be more robust. This is threaded because it is also slow, but this implementation I think needs more TLC.
 - Scraping is pretty slow and may benefit from threading / multiprocessing. I would probably consider MP on the config using joblib to scale reliably.
