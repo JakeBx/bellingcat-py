@@ -49,5 +49,5 @@ clients:
   
 # Logging Configuration
 logging:
-  level: "WARNING"
+  level: "INFO"
   format: "%(asctime)s - %(levelname)s - %(message)s"

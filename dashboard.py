@@ -111,12 +111,10 @@ def main(cfg: DictConfig) -> None:
     """
     global embedding_service, dashboard_config
     
-    # Convert DictConfig to structured config
-    app_config = AppConfig(**cfg)
-    dashboard_config = app_config.dashboard
+    dashboard_config = cfg.dashboard
     
     # Create services
-    embedding_service, db_manager = create_dashboard_services(app_config)
+    embedding_service, db_manager = create_dashboard_services(cfg)
     
     # Initialize database to ensure it's available
     try:
@@ -132,8 +130,8 @@ def main(cfg: DictConfig) -> None:
     # Create the model for the agent
     model = OpenAIServerModel(
         model_id=dashboard_config.model,
-        api_key=app_config.clients.openrouter.api_key,
-        api_base=app_config.clients.openrouter.base_url
+        api_key=cfg.clients.openrouter.api_key,
+        api_base=cfg.clients.openrouter.base_url
     )
     
     # Create the agent with the retrieve tool
