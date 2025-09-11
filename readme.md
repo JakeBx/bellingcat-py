@@ -40,6 +40,8 @@ OPENROUTER_API_KEY=your_openrouter_key
 python main.py operation=reset
 ```
 
+This will blow away any data holdings if they are there so use with care ;)
+
 ## Basic Operation
 
 ```bash
