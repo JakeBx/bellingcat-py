@@ -1,79 +1,89 @@
-# Bellingcat Python Project
+# Bellingcat Corpus Analysis — Python Implementation
 
-This project scrapes articles from Bellingcat and processes them for analysis. It is an example of scaling analysis approaches for longitudinal approaches across a large corpus, data mining and potentially leading to monitoring and alerting approaches.
+A production-oriented OSINT analysis pipeline built in Python, implementing large-scale corpus ingestion, vector embeddings, entity relationship extraction, and agentic semantic search over the Bellingcat article archive.
 
-This project serves is a reference for comparison to the n8n implementation at [bellingcat-n8n](!https://gitlab.com/JakeBx/bellingcat-n8n). Detailed comparison of the two projects can be found in that repository, the cliff notes are that n8n is easy and accessible, this project is more readily optimised for higher performance.
+This project is one half of a deliberate **architectural comparison**: the same analysis pipeline is implemented in both Python (this repo) and n8n ([bellingcat-n8n](https://github.com/JakeBx/bellingcat-n8n)). The comparison is a practical guide to choosing between pro-code and low-code/no-code approaches for GenAI pipelines — covering trade-offs in flexibility, performance, maintainability, and accessibility.
 
-## This project does the following:
+---
 
-- **Article Scraping**: Automated scraping from Bellingcat website
-- **Vector Embeddings**: Semantic search using Ollama embeddings
-- **Relationship Extraction**: Entity relationship extraction using LLM
-- **Interactive Dashboard**: Smolagents-powered search interface
-- **Vizulization**: A article datamap and Sub-topic relationship maps (TODO)
+## What this pipeline does
+
+1. **Scrapes** the Bellingcat article archive via their FacetWP API — paginated, deduplicated, stored in PostgreSQL
+2. **Embeds** articles using Ollama (local) — chunked, stored in PGVector for semantic search
+3. **Extracts relationships** — LLM-powered entity relationship mapping (people, organisations, locations, events, weapons) stored in structured format
+4. **Serves an agentic search dashboard** — smolagents-powered Gradio UI for natural language queries over the corpus
+
+---
+
+## Why two implementations?
+
+The n8n and Python versions implement identical pipelines. The comparison surfaces real-world trade-offs that matter when advising teams on GenAI tooling choices:
+
+| Dimension | Python (this repo) | n8n ([bellingcat-n8n](https://github.com/JakeBx/bellingcat-n8n)) |
+|-----------|-------------------|-------|
+| **Performance** | Optimisable — threading, multiprocessing, custom batching | Fixed execution model |
+| **Flexibility** | Full Python ecosystem, arbitrary logic | Constrained to available nodes |
+| **Accessibility** | Requires programming expertise | Accessible to non-engineers |
+| **Debugging** | Full profiling and tracing | Visual debug, limited depth |
+| **Deployment** | Docker, serverless, IaC | n8n platform dependency |
+| **Prototyping speed** | Slower initial setup | Faster drag-and-drop iteration |
+
+---
 
 ## Setup
 
-1. **Install dependencies:**
+**1. Install dependencies:**
 ```bash
 pip install -r requirements.txt
 ```
 
-2. **Environment variables** - Create `.env` file:
+**2. Environment variables** — create a `.env` file:
 ```env
-# Database configuration
 DB_USER=your_db_user
 DB_PASSWORD=your_db_password
 DB_HOST=your_db_host
 DB_PORT=5432
 DB_NAME=your_db_name
-
-# Bellingcat, in base of project
 PAYLOAD_TEMPLATE_PATH=./payload.json
-
-# OpenRouter configuration
 OPENROUTER_API_KEY=your_openrouter_key
 ```
 
-3. **Initialize database:**
+**3. Initialise the database:**
 ```bash
 python main.py operation=reset
 ```
 
-This will blow away any data holdings if they are there so use with care ;)
+---
 
-## Basic Operation
+## Operations
 
 ```bash
 # Scrape articles (default: 100 pages)
 python main.py operation=scrape
 
-# Scrape specific number of pages
+# Scrape a specific number of pages
 python main.py operation=scrape pages=50
 
-# Generate embeddings for all articles
+# Generate vector embeddings for all articles
 python main.py operation=embeddings
 
-# Extract relationships
+# Extract entity relationships
 python main.py operation=rem
 
-# List all articles
-python main.py operation=list
-
-# Check system health
+# System health check
 python main.py operation=health
 
-# Get statistics
+# View statistics
 python main.py operation=stats
 ```
 
-## Advanced Configuration
+All configuration is managed through [Hydra](https://hydra.cc/) — any config value can be overridden on the CLI.
 
-You can overwrite any component in the configuration on the cli. Go nuts.
+---
 
-### Dashboard
+## Agentic Search Dashboard
 
-Launch the interactive dashboard for agentic semantic search:
+Launch the smolagents-powered interactive search UI:
 
 ```bash
 # Default port 7861
@@ -83,57 +93,38 @@ python dashboard.py
 python dashboard.py dashboard.server_port=8080
 ```
 
-## Database
+---
 
-Example dev database deplpoyment can be found at <<TODO>>
+## Database Schema
 
-The project uses PostgreSQL with pgvector extension:
+PostgreSQL with PGVector extension:
 
-- **`articles`** - Scraped article content
-- **`embeddings`** - Vector embeddings for semantic search  
-- **`relationships`** - Extracted entity relationships
+| Table | Purpose |
+|-------|---------|
+| `articles` | Scraped article content |
+| `embeddings` | Vector embeddings for semantic search |
+| `relationships` | Extracted entity relationship graph |
+
+---
 
 ## Configuration
 
-All configuration is managed through Hydra. The main config file is `config/config.yaml` with sections for:
+All settings managed via Hydra (`config/config.yaml`):
 
-- **database** - PostgreSQL connection settings
-- **embedding** - Ollama model and chunking parameters
-- **scraping** - Bellingcat API settings
-- **rem** - Relationship extraction model settings
-- **dashboard** - UI configuration
-- **clients** - External API credentials
+| Section | Controls |
+|---------|---------|
+| `database` | PostgreSQL connection |
+| `embedding` | Ollama model, chunk size, overlap |
+| `scraping` | Bellingcat API settings, pagination |
+| `rem` | Relationship extraction model and prompt |
+| `dashboard` | Gradio UI settings |
+| `clients` | External API credentials |
 
-
-### Testing
-
-```bash
-# Test specific service
-python main.py operation=test_rem sample_text="Test relationship extraction"
-```
-
-## Troubleshooting
-
-### Health Checks
-
-```bash
-# Check overall system health
-python main.py operation=health
-```
+---
 
 ## Dependencies
 
-- **PostgreSQL** with pgvector extension
-- **Ollama** for local embeddings
-- **Python 3.8+** with packages from requirements.txt
-- **OpenRouter API** key for relationship extraction
-
-
-## TODO (but probably won't)
-
-- Do some viz --> datamap + topic entity graphs perhaps (might just make another project)
-- The arctcle is writting in html not markdown - probably want to fix this...
-- The REM is fragile, will need to be more robust. This is threaded because it is also slow, but this implementation I think needs more TLC.
-- Scraping is pretty slow and may benefit from threading / multiprocessing. I would probably consider MP on the config using joblib to scale reliably.
-- Orchestration for execution and scheduling (e.g., Argo WF). Probably won't do this though.
-- May need to implement better connection handling for model calls and scraping such as retries. Probably won't do this though.
+- PostgreSQL with PGVector extension
+- Ollama (local embeddings)
+- OpenRouter API key (relationship extraction LLM)
+- Python 3.8+
