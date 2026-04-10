@@ -38,6 +38,69 @@ class REMService:
         self.db_manager = db_manager
         logger.info("Initialized REM service")
     
+    @staticmethod
+    def _get_rem_system_prompt() -> str:
+        """Return the system prompt used for relationship extraction."""
+        return (
+            "You are an expert at extracting structured information from text "
+            "for open-source investigations. Extract entities and relationships "
+            "according to the provided schema."
+        )
+    
+    @staticmethod
+    def _build_rem_prompt(input_text: str) -> str:
+        """Build the user-prompt f-string for relationship extraction."""
+        example_text = (
+            "The article 'Disinformation in the Digital Age' (published by Bellingcat) "
+            "reported that an individual named 'Ivan Ivanov' used the social media "
+            "account @ivan_osint on Twitter to post a video from a military base near "
+            "the city of Rostov. The video showed a T-72 tank manufactured by "
+            "Uralvagonzavod."
+        )
+        example_output = {
+            "relationships": [
+                {"id": "rel-1", "type": "published by",
+                 "source": {"id": "doc-1", "type": "document", "name": "Disinformation in the Digital Age"},
+                 "target": {"id": "org-1", "type": "organization", "name": "Bellingcat"},
+                 "properties": {}},
+                {"id": "rel-2", "type": "reported by",
+                 "source": {"id": "org-1", "type": "organization", "name": "Bellingcat"},
+                 "target": {"id": "person-1", "type": "person", "name": "Ivan Ivanov"},
+                 "properties": {}},
+                {"id": "rel-3", "type": "posted content on",
+                 "source": {"id": "person-1", "type": "person", "name": "Ivan Ivanov"},
+                 "target": {"id": "soc-1", "type": "social media account", "name": "@ivan_osint"},
+                 "properties": {}},
+                {"id": "rel-4", "type": "used by",
+                 "source": {"id": "soc-1", "type": "social media account", "name": "@ivan_osint"},
+                 "target": {"id": "person-1", "type": "person", "name": "Ivan Ivanov"},
+                 "properties": {}},
+                {"id": "rel-5", "type": "present in",
+                 "source": {"id": "obj-1", "type": "object", "name": "T-72 tank"},
+                 "target": {"id": "loc-1", "type": "location", "name": "military base"},
+                 "properties": {}},
+                {"id": "rel-6", "type": "geolocated to",
+                 "source": {"id": "event-1", "type": "event", "name": "video posting"},
+                 "target": {"id": "loc-2", "type": "location", "name": "Rostov"},
+                 "properties": {}},
+                {"id": "rel-7", "type": "manufactured by",
+                 "source": {"id": "obj-1", "type": "object", "name": "T-72 tank"},
+                 "target": {"id": "org-2", "type": "organization", "name": "Uralvagonzavod"},
+                 "properties": {}},
+            ]
+        }
+        return (
+            "Extract all entities (people, organizations, locations, documents, social media "
+            "accounts, objects, and events) and their relationships from the text, as they "
+            "pertain to open-source investigations. For each extracted relationship, identify "
+            "the source and target entities and the relationship type from the allowed list.\n\n"
+            "Example:\n\n"
+            f"Text: {example_text}\n\n"
+            f"Output: {json.dumps(example_output, indent=2)}\n\n"
+            "Now, extract from the following text:\n\n"
+            f"Text: {input_text}"
+        )
+    
     def get_relationships(self, input_text: str) -> List[Relationship]:
         """
         Extract relationships from input text using OpenAI structured outputs.
@@ -48,45 +111,16 @@ class REMService:
         Returns:
             List of Relationship objects extracted from the text
         """
-        # Generate JSON schema from Pydantic model for structured output
         schema = InvestigationReport.model_json_schema()
-        
-        # Provide a few-shot example to guide the LLM
-        example_text = "The article 'Disinformation in the Digital Age' (published by Bellingcat) reported that an individual named 'Ivan Ivanov' used the social media account @ivan_osint on Twitter to post a video from a military base near the city of Rostov. The video showed a T-72 tank manufactured by Uralvagonzavod."
-
-        example_output = {
-            "relationships": [
-                {"id": "rel-1", "type": "published by", "source": {"id": "doc-1", "type": "document", "name": "Disinformation in the Digital Age"}, "target": {"id": "org-1", "type": "organization", "name": "Bellingcat"}, "properties": {}},
-                {"id": "rel-2", "type": "reported by", "source": {"id": "org-1", "type": "organization", "name": "Bellingcat"}, "target": {"id": "person-1", "type": "person", "name": "Ivan Ivanov"}, "properties": {}},
-                {"id": "rel-3", "type": "posted content on", "source": {"id": "person-1", "type": "person", "name": "Ivan Ivanov"}, "target": {"id": "soc-1", "type": "social media account", "name": "@ivan_osint"}, "properties": {}},
-                {"id": "rel-4", "type": "used by", "source": {"id": "soc-1", "type": "social media account", "name": "@ivan_osint"}, "target": {"id": "person-1", "type": "person", "name": "Ivan Ivanov"}, "properties": {}},
-                {"id": "rel-5", "type": "present in", "source": {"id": "obj-1", "type": "object", "name": "T-72 tank"}, "target": {"id": "loc-1", "type": "location", "name": "military base"}, "properties": {}},
-                {"id": "rel-6", "type": "geolocated to", "source": {"id": "event-1", "type": "event", "name": "video posting"}, "target": {"id": "loc-2", "type": "location", "name": "Rostov"}, "properties": {}},
-                {"id": "rel-7", "type": "manufactured by", "source": {"id": "obj-1", "type": "object", "name": "T-72 tank"}, "target": {"id": "org-2", "type": "organization", "name": "Uralvagonzavod"}, "properties": {}}
-            ]
-        }
-
-        # Create the prompt for structured output
-        prompt = f"""Extract all entities (people, organizations, locations, documents, social media accounts, objects, and events) and their relationships from the text, as they pertain to open-source investigations. For each extracted relationship, identify the source and target entities and the relationship type from the allowed list.
-
-Example:
-
-Text: {example_text}
-
-Output: {json.dumps(example_output, indent=2)}
-
-Now, extract from the following text:
-
-Text: {input_text}"""
         
         messages = [
             {
                 "role": "system",
-                "content": "You are an expert at extracting structured information from text for open-source investigations. Extract entities and relationships according to the provided schema."
+                "content": self._get_rem_system_prompt()
             },
             {
                 "role": "user",
-                "content": prompt
+                "content": self._build_rem_prompt(input_text)
             }
         ]
         
@@ -104,7 +138,6 @@ Text: {input_text}"""
             # Parse the structured response directly to Pydantic model
             result = InvestigationReport.model_validate(json_data)
             
-            # Return the relationships list, or empty list if none found
             relationships = result.relationships or []
             logger.debug(f"Extracted {len(relationships)} relationships from text")
             return relationships
@@ -303,8 +336,12 @@ Text: {input_text}"""
             True if healthy, False otherwise
         """
         try:
-            # Check OpenAI client with a simple test
-            test_relationships = self.get_relationships("Test text for health check.")
+            # Lightweight check: verify the OpenAI/OpenRouter endpoint is reachable
+            # via the /models list call — no LLM tokens consumed.
+            models = self.openai_client.client.models.list()
+            if not models.data:
+                logger.error("OpenAI client health check failed: no models returned")
+                return False
             
             # Check database
             if not self.db_manager.health_check():
