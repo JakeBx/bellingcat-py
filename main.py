@@ -37,19 +37,6 @@ class Operation(StrEnum):
     TEST_REM = "test_rem"
 
 
-# Silently capture Hydra CLI overrides via closures so lambdas don't need them as params.
-_cli_pages: int = 0
-_cli_limit: int = 0
-_cli_max_workers: int = 0
-_cli_sample_text: str = ""
-
-
-def _capture_cli(pages: int, limit: int, max_workers: int, sample_text: str) -> None:
-    global _cli_pages, _cli_limit, _cli_max_workers, _cli_sample_text
-    _cli_pages = pages
-    _cli_limit = limit
-    _cli_max_workers = max_workers
-    _cli_sample_text = sample_text
 
 
 def create_clients_and_services(cfg: AppConfig) -> tuple:
@@ -95,6 +82,10 @@ def _build_operations(
     services: Dict[str, object],
     clients: Dict[str, object],
     app_config: AppConfig,
+    pages: int,
+    limit: int | None,
+    max_workers: int | None,
+    sample_text: str,
 ) -> Dict[str, Callable]:
     """Build the OPERATIONS registry, closing over all dependencies."""
 
@@ -120,16 +111,15 @@ def _build_operations(
         logger.info("Embeddings generated successfully")
 
     def op_rem():
-        max_workers = _cli_max_workers or app_config.rem.max_workers
-        limit = _cli_limit or None
-        logger.info(f"Extracting relationships with {max_workers} workers")
-        stats = services['rem'].process_articles_batch(limit=limit, max_workers=max_workers)
+        workers = max_workers or app_config.rem.max_workers
+        logger.info(f"Extracting relationships with {workers} workers")
+        stats = services['rem'].process_articles_batch(limit=limit, max_workers=workers)
         logger.info(f"REM processing completed: {stats}")
 
     def op_scrape():
-        pages = _cli_pages or app_config.scraping.default_pages
-        logger.info(f"Fetching {pages} pages of articles")
-        stats = services['scraper'].fetch_and_save_articles(num_pages=pages)
+        num_pages = pages or app_config.scraping.default_pages
+        logger.info(f"Fetching {num_pages} pages of articles")
+        stats = services['scraper'].fetch_and_save_articles(num_pages=num_pages)
         logger.info(f"Scraping completed: {stats}")
 
     def op_health():
@@ -158,8 +148,8 @@ def _build_operations(
             logger.warning(f"Could not get REM stats: {e}")
 
     def op_test_rem():
-        logger.info(f"Testing REM extraction on sample text: {_cli_sample_text}")
-        relationships = services['rem'].test_extraction(_cli_sample_text)
+        logger.info(f"Testing REM extraction on sample text: {sample_text}")
+        relationships = services['rem'].test_extraction(sample_text)
         logger.info(f"Test extraction completed with {len(relationships)} relationships")
 
     return {
@@ -193,8 +183,6 @@ def main(cfg: DictConfig) -> None:
         "This is a test article about John Doe from Bellingcat investigating activities in Ukraine."
     )
     
-    _capture_cli(pages, limit, max_workers, sample_text)
-    
     # Create AppConfig from only the relevant fields
     app_config = AppConfig(
         database=cfg.database,
@@ -225,7 +213,7 @@ def main(cfg: DictConfig) -> None:
         logger.info("Database initialized successfully")
         
         # Build operation registry and dispatch
-        OPERATIONS = _build_operations(db_manager, services, clients, app_config)
+        OPERATIONS = _build_operations(db_manager, services, clients, app_config, pages, limit, max_workers, sample_text)
         handler = OPERATIONS.get(operation)
         
         if handler is None:
