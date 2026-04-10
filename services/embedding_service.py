@@ -2,17 +2,25 @@
 Embedding service for processing articles and generating vector embeddings.
 """
 import logging
-from typing import List, Dict, Tuple
+from typing import List, Dict, Tuple, Protocol
+
 from tqdm import tqdm
 from sqlalchemy import select
 
 from config.hydra_config import EmbeddingConfig
-from clients.ollama_client import OllamaClient
 from utils.db_utils import DatabaseManager
 from utils.helpers import TokenHelper
 from models.db_models import Article, Embedding
 
 logger = logging.getLogger(__name__)
+
+
+class EmbeddingBackend(Protocol):
+    """Protocol for embedding generation backends."""
+
+    def generate_embedding(self, text: str) -> List[float]:
+        """Generate an embedding for the given text."""
+        ...
 
 
 class EmbeddingService:
@@ -21,7 +29,7 @@ class EmbeddingService:
     def __init__(
         self,
         config: EmbeddingConfig,
-        ollama_client: OllamaClient,
+        embedding_backend: EmbeddingBackend,
         db_manager: DatabaseManager
     ):
         """
@@ -29,11 +37,11 @@ class EmbeddingService:
         
         Args:
             config: Embedding configuration
-            ollama_client: Ollama client for embedding generation
+            embedding_backend: Backend that implements generate_embedding (e.g. OllamaClient)
             db_manager: Database manager for data operations
         """
         self.config = config
-        self.ollama_client = ollama_client
+        self.embedding_backend = embedding_backend
         self.db_manager = db_manager
         self.token_helper = TokenHelper(config)
         logger.info("Initialized embedding service")
@@ -57,7 +65,7 @@ class EmbeddingService:
         chunk_data = []
         for i, chunk in enumerate(chunks):
             logger.debug(f"Generating embedding for chunk {i+1}/{len(chunks)}")
-            embedding = self.ollama_client.generate_embedding(chunk)
+            embedding = self.embedding_backend.generate_embedding(chunk)
             
             chunk_data.append({
                 "url": article.url,
@@ -83,19 +91,23 @@ class EmbeddingService:
             logger.warning("No articles found to process")
             return
         
+        # Fetch all existing embedding URLs once, before the loop.
+        session = self.db_manager.get_session()
+        try:
+            existing_urls = {row.url for row in session.query(Embedding.url).all()}
+        finally:
+            session.close()
+        
+        articles_to_process = [
+            article for article in articles
+            if article.url not in existing_urls
+        ]
+        
+        logger.info(f"Skipping {len(articles) - len(articles_to_process)} articles that already have embeddings; {len(articles_to_process)} to process")
+        
         # Process each article with progress bar
-        for article in tqdm(articles, desc="Processing articles", unit="article"):
+        for article in tqdm(articles_to_process, desc="Processing articles", unit="article"):
             try:
-                # Check if article already has embeddings
-                session = self.db_manager.get_session()
-                try:
-                    existing_embeddings = session.query(Embedding).filter_by(url=article.url).first()
-                    if existing_embeddings:
-                        logger.debug(f"Article {article.url} already has embeddings, skipping")
-                        continue
-                finally:
-                    session.close()
-                    
                 # Process article
                 chunk_data = self.process_article(article)
                 
@@ -124,7 +136,7 @@ class EmbeddingService:
         logger.info(f"Searching for similar content to query: '{query[:50]}...'")
         
         # Generate embedding for the query
-        query_embedding = self.ollama_client.generate_embedding(query)
+        query_embedding = self.embedding_backend.generate_embedding(query)
 
         session = self.db_manager.get_session()
         try:
@@ -215,9 +227,9 @@ class EmbeddingService:
             True if healthy, False otherwise
         """
         try:
-            # Check Ollama client
-            if not self.ollama_client.health_check():
-                logger.error("Ollama client health check failed")
+            # Check embedding backend
+            if not self.embedding_backend.health_check():
+                logger.error("Embedding backend health check failed")
                 return False
             
             # Check database
